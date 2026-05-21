@@ -1,0 +1,221 @@
+{# ── templates/index.html ─────────────────────────────────────────────────── #}
+{% extends "base.html" %}
+
+{% block title %}Home{% endblock %}
+
+{% block head %}
+<style>
+  #drop-zone {
+    border: 2px dashed #198754;
+    border-radius: 12px;
+    padding: 3rem 1rem;
+    text-align: center;
+    cursor: pointer;
+    transition: background .2s;
+    background: #fff;
+  }
+  #drop-zone.dragover { background: #d1e7dd; }
+  #drop-zone input[type=file] { display: none; }
+  #preview-img { max-height: 280px; object-fit: contain; }
+  #result-section { display: none; }
+  .prob-label { font-size: .8rem; min-width: 80px; }
+  .confidence-bar { height: 22px; border-radius: 4px; transition: width .6s ease; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <h1 class="mb-1 fw-bold text-success">RecycleVision</h1>
+    <p class="text-muted mb-4">Upload a waste image and let the AI classify it instantly.</p>
+
+    {# ── Upload area ── #}
+    <div id="drop-zone" role="button" aria-label="Upload image" tabindex="0">
+      <input type="file" id="file-input" accept="image/png,image/jpeg,image/gif,image/webp">
+      <div id="drop-prompt">
+        <div style="font-size:3rem">📂</div>
+        <p class="mb-1 fw-semibold">Drag &amp; drop an image here</p>
+        <p class="text-muted small">or click to browse (PNG, JPG, GIF, WEBP)</p>
+      </div>
+      <img id="preview-img" class="d-none rounded" alt="Preview">
+    </div>
+
+    <div class="d-grid mt-3">
+      <button id="predict-btn" class="btn btn-success btn-lg" disabled>
+        Analyse Image
+      </button>
+    </div>
+
+    <div id="error-msg" class="alert alert-danger mt-3 d-none" role="alert"></div>
+    <div id="loading" class="text-center mt-3 d-none">
+      <div class="spinner-border text-success" role="status"></div>
+      <p class="mt-2 text-muted">Analysing…</p>
+    </div>
+
+    {# ── Result section ── #}
+    <div id="result-section" class="mt-4">
+      <hr>
+      <div class="row g-3">
+        <div class="col-md-5 text-center">
+          <img id="result-img" src="" alt="Uploaded image" class="img-fluid rounded shadow-sm" style="max-height:260px;object-fit:contain;">
+        </div>
+        <div class="col-md-7">
+          <h4 id="result-icon-label" class="fw-bold mb-2"></h4>
+
+          <div class="mb-2">
+            <span class="me-2 fw-semibold">Confidence:</span>
+            <span id="conf-text" class="fw-bold text-success"></span>
+          </div>
+          <div class="progress mb-3" style="height:18px;">
+            <div id="conf-bar" class="progress-bar bg-success confidence-bar" role="progressbar" style="width:0%"></div>
+          </div>
+
+          <div class="mb-2">
+            <span id="recycle-badge" class="badge fs-6 px-3 py-2"></span>
+          </div>
+
+          <div class="mb-2 d-flex align-items-center gap-2">
+            <span class="fw-semibold">Bin:</span>
+            <span id="bin-swatch" style="display:inline-block;width:18px;height:18px;border-radius:4px;border:1px solid #ccc;"></span>
+            <span id="bin-label"></span>
+          </div>
+
+          <p id="result-description" class="text-muted small mb-2"></p>
+
+          <ul id="tips-list" class="small ps-3 mb-0"></ul>
+        </div>
+      </div>
+
+      {# ── Probability chart ── #}
+      <div class="mt-4">
+        <h6 class="fw-semibold mb-2">Class Probabilities</h6>
+        <canvas id="prob-chart" height="160"></canvas>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+<script>
+  const dropZone   = document.getElementById('drop-zone');
+  const fileInput  = document.getElementById('file-input');
+  const predictBtn = document.getElementById('predict-btn');
+  const previewImg = document.getElementById('preview-img');
+  const dropPrompt = document.getElementById('drop-prompt');
+  const errorMsg   = document.getElementById('error-msg');
+  const loading    = document.getElementById('loading');
+  const resultSec  = document.getElementById('result-section');
+
+  let selectedFile = null;
+  let chartInstance = null;
+
+  // ── File selection helpers ──────────────────────────────────────────────
+  function setFile(file) {
+    if (!file || !file.type.startsWith('image/')) {
+      showError('Please select a valid image file.');
+      return;
+    }
+    selectedFile = file;
+    const url = URL.createObjectURL(file);
+    previewImg.src = url;
+    previewImg.classList.remove('d-none');
+    dropPrompt.classList.add('d-none');
+    predictBtn.disabled = false;
+    hideError();
+    resultSec.style.display = 'none';
+  }
+
+  dropZone.addEventListener('click', () => fileInput.click());
+  dropZone.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') fileInput.click(); });
+  fileInput.addEventListener('change', () => setFile(fileInput.files[0]));
+
+  dropZone.addEventListener('dragover', e => { e.preventDefault(); dropZone.classList.add('dragover'); });
+  dropZone.addEventListener('dragleave', () => dropZone.classList.remove('dragover'));
+  dropZone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropZone.classList.remove('dragover');
+    setFile(e.dataTransfer.files[0]);
+  });
+
+  // ── Predict ─────────────────────────────────────────────────────────────
+  predictBtn.addEventListener('click', async () => {
+    if (!selectedFile) return;
+    loading.classList.remove('d-none');
+    predictBtn.disabled = true;
+    hideError();
+    resultSec.style.display = 'none';
+
+    const fd = new FormData();
+    fd.append('file', selectedFile);
+
+    try {
+      const res  = await fetch('/predict', { method: 'POST', body: fd });
+      const data = await res.json();
+      if (!res.ok) { showError(data.error || 'Prediction failed.'); return; }
+      renderResult(data);
+    } catch (err) {
+      showError('Network error — please try again.');
+    } finally {
+      loading.classList.add('d-none');
+      predictBtn.disabled = false;
+    }
+  });
+
+  // ── Render result ────────────────────────────────────────────────────────
+  function renderResult(d) {
+    document.getElementById('result-img').src = d.image_url;
+    document.getElementById('result-icon-label').textContent = `${d.icon} ${d.label}`;
+
+    const pct = Math.round(d.confidence * 100);
+    document.getElementById('conf-text').textContent = `${pct}%`;
+    const bar = document.getElementById('conf-bar');
+    bar.style.width = `${pct}%`;
+    bar.setAttribute('aria-valuenow', pct);
+
+    const badge = document.getElementById('recycle-badge');
+    if (d.recyclable) {
+      badge.textContent = '✓ Recyclable';
+      badge.className = 'badge fs-6 px-3 py-2 bg-success';
+    } else {
+      badge.textContent = '✗ Not Recyclable';
+      badge.className = 'badge fs-6 px-3 py-2 bg-danger';
+    }
+
+    document.getElementById('bin-swatch').style.background = d.color;
+    document.getElementById('bin-label').textContent = d.recycle_bin;
+    document.getElementById('result-description').textContent = d.description;
+
+    const tipsList = document.getElementById('tips-list');
+    tipsList.innerHTML = d.tips.map(t => `<li>${t}</li>`).join('');
+
+    renderChart(d.all_probs);
+    resultSec.style.display = 'block';
+    resultSec.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function renderChart(allProbs) {
+    const labels = Object.keys(allProbs);
+    const values = Object.values(allProbs).map(v => Math.round(v * 100));
+    const colors = ['#a0c4ff','#caffbf','#ffd6a5','#fdffb6','#c8a0d0','#ffadad'];
+
+    if (chartInstance) chartInstance.destroy();
+    chartInstance = new Chart(document.getElementById('prob-chart'), {
+      type: 'bar',
+      data: {
+        labels,
+        datasets: [{ label: 'Probability (%)', data: values, backgroundColor: colors, borderRadius: 4 }]
+      },
+      options: {
+        indexAxis: 'y',
+        plugins: { legend: { display: false } },
+        scales: { x: { max: 100, ticks: { callback: v => v + '%' } } }
+      }
+    });
+  }
+
+  function showError(msg) { errorMsg.textContent = msg; errorMsg.classList.remove('d-none'); }
+  function hideError()    { errorMsg.classList.add('d-none'); }
+</script>
+{% endblock %}

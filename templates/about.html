@@ -1,0 +1,127 @@
+{# ── templates/about.html ─────────────────────────────────────────────────── #}
+{% extends "base.html" %}
+
+{% block title %}About{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <h1 class="fw-bold text-success mb-1">About RecycleVision</h1>
+    <p class="text-muted mb-4">
+      A deep-learning waste classification system developed at the
+      <strong>Department of Computer Science &amp; Information Technology,
+      Federal University Dutsin-Ma (FUDMA)</strong>.
+    </p>
+
+    {# ── Project background ── #}
+    <section class="mb-4">
+      <h4 class="fw-semibold">Project Background</h4>
+      <p>
+        RecycleVision addresses the growing challenge of solid-waste management by
+        automating the identification of recyclable materials. A user simply
+        photographs a waste item; the system returns the material category,
+        recyclability status, and disposal guidance in real time.
+      </p>
+    </section>
+
+    {# ── Model architecture ── #}
+    <section class="mb-4">
+      <h4 class="fw-semibold">Model Architecture — ResNet-50</h4>
+      <p>
+        The classifier is built on <strong>ResNet-50</strong> (Residual Network,
+        50 layers), pre-trained on ImageNet. Residual (skip) connections allow
+        gradients to flow through very deep networks without vanishing, enabling
+        accurate feature extraction even from small domain-specific datasets.
+      </p>
+      <p>
+        The base ResNet-50 layers are frozen during initial training. A custom
+        classification head is added:
+      </p>
+      <ul>
+        <li><code>GlobalAveragePooling2D</code> — reduces spatial feature maps to a vector</li>
+        <li><code>Dense(256, activation='relu')</code> — learns domain-specific representations</li>
+        <li><code>Dropout(0.5)</code> — regularisation to reduce overfitting</li>
+        <li><code>Dense(6, activation='softmax')</code> — outputs a probability for each waste class</li>
+      </ul>
+      <p>
+        Input images are resized to <strong>224 × 224 px</strong> and normalised
+        to [0, 1]. Training uses the Adam optimiser with categorical cross-entropy
+        loss, ModelCheckpoint, EarlyStopping, and ReduceLROnPlateau callbacks.
+      </p>
+    </section>
+
+    {# ── Dataset ── #}
+    <section class="mb-4">
+      <h4 class="fw-semibold">Dataset</h4>
+      <p>
+        The model is trained on <strong>TrashNet</strong>, a publicly available
+        dataset created by <strong>Gary Thung &amp; Mindy Yang</strong> as part of
+        their Stanford CS229 (Machine Learning) project in 2016. The dataset
+        contains approximately 2,527 images across six categories:
+        cardboard, glass, metal, paper, plastic, and trash.
+      </p>
+      <p>
+        <a href="https://github.com/garythung/trashnet" target="_blank" rel="noopener">
+          github.com/garythung/trashnet
+        </a>
+      </p>
+    </section>
+
+    {# ── Waste classes ── #}
+    <section class="mb-4">
+      <h4 class="fw-semibold">Waste Classes</h4>
+      <div class="table-responsive">
+        <table class="table table-bordered table-sm align-middle">
+          <thead class="table-success">
+            <tr>
+              <th>Class</th><th>Recyclable</th><th>Bin</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>♻️ Cardboard</td><td>✓</td><td>Blue / Paper &amp; Card Bin</td></tr>
+            <tr><td>🍶 Glass</td>    <td>✓</td><td>Green / Glass Bin</td></tr>
+            <tr><td>🥫 Metal</td>    <td>✓</td><td>Yellow / Mixed Recycling</td></tr>
+            <tr><td>📄 Paper</td>    <td>✓</td><td>Blue / Paper &amp; Card Bin</td></tr>
+            <tr><td>🧴 Plastic</td>  <td>✓</td><td>Yellow / Mixed Recycling</td></tr>
+            <tr><td>🗑️ Trash</td>   <td>✗</td><td>Black / General Waste</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    {# ── References ── #}
+    <section class="mb-4">
+      <h4 class="fw-semibold">References</h4>
+      <ol class="small">
+        <li>
+          He, K., Zhang, X., Ren, S., &amp; Sun, J. (2016).
+          <em>Deep Residual Learning for Image Recognition.</em>
+          Proceedings of the IEEE Conference on Computer Vision and Pattern
+          Recognition (CVPR), pp. 770–778.
+          <a href="https://arxiv.org/abs/1512.03385" target="_blank" rel="noopener">arXiv:1512.03385</a>
+        </li>
+        <li>
+          Thung, G., &amp; Yang, M. (2016).
+          <em>Classification of Trash for Recyclability Status.</em>
+          Stanford CS229 Project Report.
+          <a href="https://github.com/garythung/trashnet" target="_blank" rel="noopener">github.com/garythung/trashnet</a>
+        </li>
+        <li>
+          Deng, J., Dong, W., Socher, R., Li, L.-J., Li, K., &amp; Fei-Fei, L. (2009).
+          <em>ImageNet: A Large-Scale Hierarchical Image Database.</em>
+          CVPR 2009.
+        </li>
+      </ol>
+    </section>
+
+    {# ── FUDMA attribution ── #}
+    <div class="alert alert-success">
+      <strong>Institutional Affiliation:</strong> This project was developed within
+      the Department of Computer Science &amp; Information Technology,
+      Federal University Dutsin-Ma (FUDMA), Katsina State, Nigeria.
+    </div>
+
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,229 @@
+{# ── templates/how_it_works.html ──────────────────────────────────────────── #}
+{% extends "base.html" %}
+
+{% block title %}How It Works{% endblock %}
+
+{% block head %}
+<style>
+  /* Pipeline diagram */
+  .pipeline {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: .5rem;
+    justify-content: center;
+    margin: 2rem 0;
+  }
+  .step-box {
+    background: #fff;
+    border: 2px solid #198754;
+    border-radius: 10px;
+    padding: 1rem 1.25rem;
+    text-align: center;
+    min-width: 120px;
+    max-width: 140px;
+    flex: 0 0 auto;
+  }
+  .step-box .step-icon { font-size: 2rem; }
+  .step-box .step-num {
+    display: inline-block;
+    background: #198754;
+    color: #fff;
+    border-radius: 50%;
+    width: 22px; height: 22px;
+    line-height: 22px;
+    font-size: .75rem;
+    font-weight: 700;
+    margin-bottom: .4rem;
+  }
+  .step-box .step-title { font-size: .85rem; font-weight: 600; margin-top: .3rem; }
+  .arrow {
+    font-size: 1.5rem;
+    color: #198754;
+    flex: 0 0 auto;
+  }
+  @media (max-width: 576px) {
+    .pipeline { flex-direction: column; }
+    .arrow { transform: rotate(90deg); }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+
+    <h1 class="fw-bold text-success mb-1">How It Works</h1>
+    <p class="text-muted mb-4">
+      RecycleVision processes your image through a five-stage pipeline — from
+      upload to actionable disposal guidance.
+    </p>
+
+    {# ── Pipeline diagram ── #}
+    <div class="pipeline" role="img" aria-label="Five-step classification pipeline">
+      <div class="step-box">
+        <div class="step-num">1</div>
+        <div class="step-icon">📤</div>
+        <div class="step-title">Image Upload</div>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step-box">
+        <div class="step-num">2</div>
+        <div class="step-icon">🔧</div>
+        <div class="step-title">Pre-processing</div>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step-box">
+        <div class="step-num">3</div>
+        <div class="step-icon">🧠</div>
+        <div class="step-title">CNN Inference</div>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step-box">
+        <div class="step-num">4</div>
+        <div class="step-icon">🏷️</div>
+        <div class="step-title">Class Prediction</div>
+      </div>
+      <div class="arrow" aria-hidden="true">→</div>
+      <div class="step-box">
+        <div class="step-num">5</div>
+        <div class="step-icon">📊</div>
+        <div class="step-title">Result Display</div>
+      </div>
+    </div>
+
+    {# ── Step details ── #}
+    <div class="accordion" id="stepsAccordion">
+
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button" type="button" data-bs-toggle="collapse" data-bs-target="#step1">
+            Step 1 — Image Upload
+          </button>
+        </h2>
+        <div id="step1" class="accordion-collapse collapse show" data-bs-parent="#stepsAccordion">
+          <div class="accordion-body">
+            <p>
+              The user selects or drags a waste image (PNG, JPG, GIF, or WEBP,
+              up to 16 MB) onto the upload area on the home page. The file is
+              sent to the Flask back-end via an HTTP <code>POST /predict</code>
+              multipart request and saved to <code>static/uploads/</code> with a
+              unique UUID filename to prevent collisions.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#step2">
+            Step 2 — Pre-processing
+          </button>
+        </h2>
+        <div id="step2" class="accordion-collapse collapse" data-bs-parent="#stepsAccordion">
+          <div class="accordion-body">
+            <p>
+              Before inference the image undergoes the following transformations:
+            </p>
+            <ul>
+              <li><strong>Colour conversion</strong> — converted to RGB (handles RGBA/greyscale inputs).</li>
+              <li><strong>Resize</strong> — scaled to <strong>224 × 224 pixels</strong>, the input size expected by ResNet-50.</li>
+              <li><strong>Normalisation</strong> — pixel values divided by 255 to bring them into the [0, 1] range.</li>
+              <li><strong>Batch dimension</strong> — a leading dimension is added, producing a tensor of shape <code>(1, 224, 224, 3)</code>.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#step3">
+            Step 3 — CNN Inference
+          </button>
+        </h2>
+        <div id="step3" class="accordion-collapse collapse" data-bs-parent="#stepsAccordion">
+          <div class="accordion-body">
+            <p>
+              The pre-processed tensor is passed through the fine-tuned
+              <strong>ResNet-50</strong> model:
+            </p>
+            <ol>
+              <li>The frozen ResNet-50 base extracts hierarchical visual features
+                  (edges → textures → shapes → object parts).</li>
+              <li><code>GlobalAveragePooling2D</code> collapses the spatial
+                  feature maps into a 2048-dimensional vector.</li>
+              <li>A <code>Dense(256, relu)</code> layer learns waste-specific
+                  representations.</li>
+              <li><code>Dropout(0.5)</code> is applied during training to
+                  prevent overfitting.</li>
+              <li>A final <code>Dense(6, softmax)</code> layer outputs a
+                  probability distribution over the six waste classes.</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#step4">
+            Step 4 — Class Prediction
+          </button>
+        </h2>
+        <div id="step4" class="accordion-collapse collapse" data-bs-parent="#stepsAccordion">
+          <div class="accordion-body">
+            <p>
+              The class with the highest softmax probability is selected as the
+              prediction. The back-end looks up the corresponding metadata
+              (label, recyclability, bin colour, disposal tips) and packages
+              everything into a structured JSON response:
+            </p>
+            <pre class="bg-light p-3 rounded small"><code>{
+  "class": "plastic",
+  "label": "Plastic",
+  "confidence": 0.8731,
+  "recyclable": true,
+  "icon": "🧴",
+  "color": "#c8a0d0",
+  "recycle_bin": "Yellow / Mixed Recycling",
+  "tips": ["Rinse containers before recycling.", ...],
+  "all_probs": { "cardboard": 0.02, "glass": 0.03, ... },
+  "image_url": "/static/uploads/&lt;uuid&gt;.jpg"
+}</code></pre>
+          </div>
+        </div>
+      </div>
+
+      <div class="accordion-item">
+        <h2 class="accordion-header">
+          <button class="accordion-button collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#step5">
+            Step 5 — Result Display
+          </button>
+        </h2>
+        <div id="step5" class="accordion-collapse collapse" data-bs-parent="#stepsAccordion">
+          <div class="accordion-body">
+            <p>
+              The front-end JavaScript receives the JSON response and renders:
+            </p>
+            <ul>
+              <li>The uploaded image alongside the predicted class and icon.</li>
+              <li>A <strong>confidence bar</strong> showing the model's certainty.</li>
+              <li>A <strong>recyclability badge</strong> (green ✓ or red ✗).</li>
+              <li>A <strong>bin colour swatch</strong> and bin name for correct disposal.</li>
+              <li>Practical <strong>disposal tips</strong> for the detected material.</li>
+              <li>A horizontal <strong>bar chart</strong> (Chart.js) showing the
+                  probability for every class.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+    </div>{# /accordion #}
+
+    <div class="alert alert-success mt-4">
+      <strong>Try it now:</strong>
+      <a href="/" class="alert-link">Upload an image on the Home page →</a>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
